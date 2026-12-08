@@ -80,13 +80,15 @@ export default async function OsDetalhe({
         </section>
       )}
 
-      <button
-        type="button"
+      <a
+        href={`/app/historico/${encodeURIComponent(os.id)}/pdf`}
+        target="_blank"
+        rel="noopener"
         className="app-card-2 flex w-full items-center justify-center gap-2 py-3 text-sm font-semibold t-ink"
       >
         <FileDown className="size-4 t-brand" />
         Baixar relatório (PDF)
-      </button>
+      </a>
     </div>
   );
 }

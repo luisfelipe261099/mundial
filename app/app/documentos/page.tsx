@@ -62,13 +62,25 @@ export default async function DocumentosPage() {
                     <p className="truncate text-[0.95rem] font-semibold t-ink">{d.nome}</p>
                     <p className="text-xs t-muted">{d.data} · PDF</p>
                   </div>
-                  <button
-                    type="button"
-                    aria-label={`Baixar ${d.nome}`}
-                    className="grid size-9 shrink-0 place-items-center rounded-full bg-[var(--app-brand)]/15 t-brand"
-                  >
-                    <Download className="size-4" />
-                  </button>
+                  {d.id.startsWith("os-") ? (
+                    <a
+                      href={`/app/historico/${encodeURIComponent(d.id.slice(3))}/pdf`}
+                      target="_blank"
+                      rel="noopener"
+                      aria-label={`Baixar ${d.nome}`}
+                      className="grid size-9 shrink-0 place-items-center rounded-full bg-[var(--app-brand)]/15 t-brand"
+                    >
+                      <Download className="size-4" />
+                    </a>
+                  ) : (
+                    <button
+                      type="button"
+                      aria-label={`Baixar ${d.nome}`}
+                      className="grid size-9 shrink-0 place-items-center rounded-full bg-[var(--app-brand)]/15 t-brand"
+                    >
+                      <Download className="size-4" />
+                    </button>
+                  )}
                 </div>
               ))}
             </div>
