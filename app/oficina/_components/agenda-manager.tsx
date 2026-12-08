@@ -1,9 +1,9 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { CalendarPlus, Check, Plus, X, Trash2, RotateCcw, CalendarClock } from "lucide-react";
+import { CalendarPlus, Check, Plus, X, Trash2, RotateCcw, CalendarClock, Pencil } from "lucide-react";
 import type { AgendaItem } from "@/lib/admin-data";
-import { criarAgendamento, atualizarStatusAgendamento, excluirAgendamento } from "../actions";
+import { criarAgendamento, atualizarStatusAgendamento, excluirAgendamento, editarAgendamento } from "../actions";
 
 const inputCls =
   "w-full rounded-lg border border-[var(--ad-line)] bg-[var(--ad-surface-2)] px-3 py-2 text-sm adm-ink outline-none focus:border-[var(--ad-brand)]";
@@ -51,6 +51,8 @@ export function AgendaManager({ seed, hoje }: { seed: AgendaItem[]; hoje: string
   const [showForm, setShowForm] = useState(false);
   const [novo, setNovo] = useState(vazio);
   const [confirmDel, setConfirmDel] = useState<string | null>(null);
+  const [editando, setEditando] = useState<string | null>(null);
+  const [edit, setEdit] = useState(vazio);
   const [pending, startTransition] = useTransition();
 
   const podeSalvar = novo.servico.trim() !== "" && novo.data !== "" && novo.hora !== "";
@@ -75,9 +77,10 @@ export function AgendaManager({ seed, hoje }: { seed: AgendaItem[]; hoje: string
   function add() {
     if (!podeSalvar) return;
     const payload = { ...novo };
+    const tempId = `tmp-${Date.now()}`;
     setItens((x) => [
       {
-        id: `a${Date.now()}`,
+        id: tempId,
         data: novo.data,
         iso: novo.data,
         hora: novo.hora,
@@ -91,7 +94,48 @@ export function AgendaManager({ seed, hoje }: { seed: AgendaItem[]; hoje: string
     setNovo(vazio);
     setShowForm(false);
     setAba("proximos");
-    startTransition(() => criarAgendamento(payload));
+    // Troca o id provisório pelo do banco, senão editar/concluir/excluir
+    // o item recém-criado (antes de recarregar a página) não acharia o registro.
+    startTransition(async () => {
+      const id = await criarAgendamento(payload);
+      setItens((x) => x.map((a) => (a.id === tempId ? { ...a, id } : a)));
+    });
+  }
+
+  function abrirEdicao(a: AgendaItem) {
+    setConfirmDel(null);
+    if (editando === a.id) return setEditando(null);
+    setEditando(a.id);
+    setEdit({
+      cliente: a.cliente === "—" ? "" : a.cliente,
+      veiculo: a.veiculo === "—" ? "" : a.veiculo,
+      servico: a.servico === "—" ? "" : a.servico,
+      data: a.iso,
+      hora: /^\d{2}:\d{2}$/.test(a.hora) ? a.hora : "",
+      status: a.status,
+    });
+  }
+
+  function salvarEdicao(id: string) {
+    if (edit.servico.trim() === "") return;
+    const payload = { ...edit };
+    setItens((x) =>
+      x.map((a) =>
+        a.id === id
+          ? {
+              ...a,
+              cliente: payload.cliente.trim() || "—",
+              veiculo: payload.veiculo.trim() || "—",
+              servico: payload.servico.trim(),
+              ...(payload.data ? { data: payload.data, iso: payload.data } : {}),
+              hora: payload.hora || "—",
+              status: payload.status,
+            }
+          : a
+      )
+    );
+    setEditando(null);
+    startTransition(() => editarAgendamento(id, payload));
   }
 
   function mudarStatus(id: string, status: string) {
@@ -259,7 +303,19 @@ export function AgendaManager({ seed, hoje }: { seed: AgendaItem[]; hoje: string
                         )}
                         <button
                           type="button"
-                          onClick={() => setConfirmDel(confirmDel === a.id ? null : a.id)}
+                          disabled={pending || a.id.startsWith("tmp-")}
+                          onClick={() => abrirEdicao(a)}
+                          title="Editar"
+                          aria-label={`Editar ${a.servico}`}
+                          className={`grid size-8 place-items-center rounded-lg border hover:adm-ink ${
+                            editando === a.id ? "border-[var(--ad-brand)] adm-brand" : "border-[var(--ad-line)] adm-muted"
+                          }`}
+                        >
+                          <Pencil className="size-4" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => { setEditando(null); setConfirmDel(confirmDel === a.id ? null : a.id); }}
                           title="Excluir"
                           aria-label={`Excluir ${a.servico}`}
                           className="grid size-8 place-items-center rounded-lg border border-[var(--ad-line)] adm-muted hover:border-red-500/50 hover:text-red-400"
@@ -268,6 +324,41 @@ export function AgendaManager({ seed, hoje }: { seed: AgendaItem[]; hoje: string
                         </button>
                       </div>
                     </div>
+
+                    {editando === a.id && (
+                      <div className="mt-3 rounded-lg border border-[var(--ad-line)] p-3">
+                        <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+                          <input type="date" className={inputCls} value={edit.data} onChange={(e) => setEdit((n) => ({ ...n, data: e.target.value }))} aria-label="Data" />
+                          <input type="time" className={inputCls} value={edit.hora} onChange={(e) => setEdit((n) => ({ ...n, hora: e.target.value }))} aria-label="Hora" />
+                          <select className={inputCls} value={edit.status} onChange={(e) => setEdit((n) => ({ ...n, status: e.target.value }))} aria-label="Status">
+                            {Array.from(new Set(["Confirmado", "Aguardando", CONCLUIDO, CANCELADO, edit.status])).map((s) => (
+                              <option key={s} value={s}>{s}</option>
+                            ))}
+                          </select>
+                          <input className={inputCls} placeholder="Cliente" value={edit.cliente} onChange={(e) => setEdit((n) => ({ ...n, cliente: e.target.value }))} />
+                          <input className={inputCls} placeholder="Veículo / placa" value={edit.veiculo} onChange={(e) => setEdit((n) => ({ ...n, veiculo: e.target.value }))} />
+                          <input className={inputCls} placeholder="Serviço" value={edit.servico} onChange={(e) => setEdit((n) => ({ ...n, servico: e.target.value }))} />
+                        </div>
+                        <div className="mt-3 flex gap-2">
+                          <button
+                            type="button"
+                            onClick={() => salvarEdicao(a.id)}
+                            disabled={edit.servico.trim() === ""}
+                            className="flex items-center gap-1.5 rounded-lg bg-[var(--ad-brand)] px-3 py-1.5 text-xs font-semibold text-white enabled:hover:bg-[#1b5fe0] disabled:opacity-40"
+                          >
+                            <Check className="size-3.5" />
+                            Salvar
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setEditando(null)}
+                            className="rounded-lg border border-[var(--ad-line)] px-3 py-1.5 text-xs font-semibold adm-muted"
+                          >
+                            Cancelar
+                          </button>
+                        </div>
+                      </div>
+                    )}
 
                     {confirmDel === a.id && (
                       <div className="mt-3 flex flex-wrap items-center gap-3 rounded-lg bg-red-500/5 px-3 py-2">

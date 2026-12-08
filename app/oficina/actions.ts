@@ -150,12 +150,35 @@ export async function criarAgendamento(input: {
   status: string;
 }) {
   await requireAdmin();
-  await prisma.appointment.create({
+  const criado = await prisma.appointment.create({
     data: {
       clientName: input.cliente.trim() || null,
       vehicleName: input.veiculo.trim() || "—",
       service: input.servico.trim() || "—",
       date: input.data || "Hoje",
+      time: input.hora || "—",
+      status: input.status || "Confirmado",
+    },
+  });
+  revalidatePath("/oficina/agenda");
+  revalidatePath("/oficina");
+  return criado.id;
+}
+
+// Edita data, hora, cliente, veículo, serviço e status de um agendamento.
+export async function editarAgendamento(
+  id: string,
+  input: { cliente: string; veiculo: string; servico: string; data: string; hora: string; status: string }
+) {
+  await requireAdmin();
+  const cliente = input.cliente.trim();
+  await prisma.appointment.update({
+    where: { id },
+    data: {
+      clientName: cliente && cliente !== "—" ? cliente : null,
+      vehicleName: input.veiculo.trim() || "—",
+      service: input.servico.trim() || "—",
+      ...(input.data ? { date: input.data } : {}),
       time: input.hora || "—",
       status: input.status || "Confirmado",
     },
